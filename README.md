@@ -19,7 +19,7 @@ The relay guarantees:
 You need Go installed.
 
 ```bash
-git clone <your_repo_url>
+git clone https://github.com/irlfarmer/TLS-Relay-Server.git
 cd relay-server
 go mod tidy
 go build
