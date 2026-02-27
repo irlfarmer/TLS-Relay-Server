@@ -1,0 +1,5 @@
+relay-server.exe
+relay-server
+*.log
+.env
+node_modules/
