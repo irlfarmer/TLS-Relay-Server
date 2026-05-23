@@ -88,6 +88,13 @@ func handleRequest(w http.ResponseWriter, r *http.Request) {
 			baseProfile.GetConnectionFlow(),
 			baseProfile.GetPriorities(),
 			baseProfile.GetHeaderPriority(),
+			baseProfile.GetStreamID(),
+			baseProfile.GetAllowHTTP(),
+			baseProfile.GetHttp3Settings(),
+			baseProfile.GetHttp3SettingsOrder(),
+			baseProfile.GetHttp3PriorityParam(),
+			baseProfile.GetHttp3PseudoHeaderOrder(),
+			baseProfile.GetHttp3SendGreaseFrames(),
 		)
 	} else if impersonateProfile != "" {
 		if val, ok := profiles.MappedTLSClients[impersonateProfile]; ok {
