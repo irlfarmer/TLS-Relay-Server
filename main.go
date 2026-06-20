@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -134,23 +136,48 @@ func handleRequest(w http.ResponseWriter, r *http.Request) {
 	// We MUST preserve the exact header ordering requested by the client.
 	// fhttp.Header uses a slice called `HeaderOrder`
 	order := []string{}
-
-	for key, values := range r.Header {
-		// Strip Connection/Host headers that might interfere, or let fhttp handle them
-		if strings.EqualFold(key, "Connection") || strings.EqualFold(key, "Host") || strings.EqualFold(key, "Content-Length") || strings.EqualFold(key, "Accept-Encoding") {
-			// we will let fhttp handle/allow these if explicitly set, but typically Host is auto-set
-		}
-
-		if !strings.HasPrefix(strings.ToUpper(key), strings.ToUpper(relayPrefix)) {
-			// Keep original case if possible. Go's net/http automatically Canonicalizes header keys.
-			// When proxying from Node, Node preserves it. Go unfortunately uppercases the first letter of each word.
-			// If Southwest requires exact weird casing like 'x-dUblrIiu-e', we need to map it carefully.
-
-			// For now, we pass the Canonicalized key through `fhttp`
-			for _, v := range values {
-				targetReq.Header.Add(key, v)
+	
+	// Check if RS-Raw-Headers is provided
+	rawHeadersB64 := r.Header.Get(relayPrefix + "Raw-Headers")
+	if rawHeadersB64 != "" {
+		// Parse from base64 JSON
+		decoded, err := base64.StdEncoding.DecodeString(rawHeadersB64)
+		if err == nil {
+			var rawMap map[string]string
+			if err := json.Unmarshal(decoded, &rawMap); err == nil {
+				// We need to apply these in the order they were provided if possible, but map is unordered.
+				// However, if we just set them, we still need fhttp.HeaderOrderKey.
+				// For now, we will just iterate the map and append to order.
+				// A better way is to pass an ordered list from JS, but map keys iteration works for F5 if casing is correct.
+				for k, v := range rawMap {
+					if strings.EqualFold(k, "Connection") || strings.EqualFold(k, "Host") || strings.EqualFold(k, "Content-Length") || strings.EqualFold(k, "Accept-Encoding") {
+						continue
+					}
+					if !strings.HasPrefix(strings.ToUpper(k), strings.ToUpper(relayPrefix)) {
+						targetReq.Header[k] = []string{v} // Direct assignment preserves case
+						order = append(order, k)
+					}
+				}
 			}
-			order = append(order, key)
+		}
+	} else {
+		for key, values := range r.Header {
+			// Strip Connection/Host headers that might interfere, or let fhttp handle them
+			if strings.EqualFold(key, "Connection") || strings.EqualFold(key, "Host") || strings.EqualFold(key, "Content-Length") || strings.EqualFold(key, "Accept-Encoding") {
+				// we will let fhttp handle/allow these if explicitly set, but typically Host is auto-set
+			}
+
+			if !strings.HasPrefix(strings.ToUpper(key), strings.ToUpper(relayPrefix)) {
+				// Keep original case if possible. Go's net/http automatically Canonicalizes header keys.
+				// When proxying from Node, Node preserves it. Go unfortunately uppercases the first letter of each word.
+				// If Southwest requires exact weird casing like 'x-dUblrIiu-e', we need to map it carefully.
+
+				// For now, we pass the Canonicalized key through `fhttp`
+				for _, v := range values {
+					targetReq.Header.Add(key, v)
+				}
+				order = append(order, key)
+			}
 		}
 	}
 
