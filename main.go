@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"flag"
@@ -143,14 +144,20 @@ func handleRequest(w http.ResponseWriter, r *http.Request) {
 		// Parse from base64 JSON
 		decoded, err := base64.StdEncoding.DecodeString(rawHeadersB64)
 		if err == nil {
-			var rawMap map[string]string
-			if err := json.Unmarshal(decoded, &rawMap); err == nil {
-				// We need to apply these in the order they were provided if possible, but map is unordered.
-				// However, if we just set them, we still need fhttp.HeaderOrderKey.
-				// For now, we will just iterate the map and append to order.
-				// A better way is to pass an ordered list from JS, but map keys iteration works for F5 if casing is correct.
-				for k, v := range rawMap {
-					if strings.EqualFold(k, "Connection") || strings.EqualFold(k, "Host") || strings.EqualFold(k, "Content-Length") || strings.EqualFold(k, "Accept-Encoding") {
+			decoder := json.NewDecoder(bytes.NewReader(decoded))
+			t, err := decoder.Token()
+			if err == nil && t == json.Delim('{') {
+				for decoder.More() {
+					keyToken, err := decoder.Token()
+					if err != nil {
+						break
+					}
+					k := fmt.Sprintf("%v", keyToken)
+					var v string
+					if err := decoder.Decode(&v); err != nil {
+						break
+					}
+					if strings.EqualFold(k, "Connection") || strings.EqualFold(k, "Host") || strings.EqualFold(k, "Content-Length") {
 						continue
 					}
 					if !strings.HasPrefix(strings.ToUpper(k), strings.ToUpper(relayPrefix)) {
