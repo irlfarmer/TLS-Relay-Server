@@ -1,6 +1,8 @@
 relay-server.exe
 relay-server.exe~
 relay-server
+relay-server-*
+test_bulk.js
 *.log
 .env
 node_modules/
